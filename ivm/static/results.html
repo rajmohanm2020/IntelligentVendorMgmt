@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Results · Intelligent Vendor Onboarding and Management system</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=6">
+</head>
+<body>
+  <header class="mast">
+    <p class="eyebrow">Vendor operations</p>
+    <h1>Intelligent Vendor Onboarding and Management system</h1>
+    <p class="lede">The question is routed to the agent that owns that part of the ledger.</p>
+    <div class="mast-actions">
+      <a class="back" href="/">Back to home</a>
+      <a class="back" href="/monitor">Monitoring cycle</a>
+    </div>
+  </header>
+  <div class="ask-wrap">
+    <form class="ask" action="/results" method="get">
+      <label for="q">Ask an agent</label>
+      <input id="q" name="q" type="search" required maxlength="500" placeholder="the list of vendors getting expired within the next 15 days">
+      <button type="submit">Show results</button>
+    </form>
+  </div>
+  <main id="board" class="board">
+    <p id="status" class="note" role="status">Reading the question.</p>
+  </main>
+  <script src="/assets/results.js?v=6"></script>
+</body>
+</html>

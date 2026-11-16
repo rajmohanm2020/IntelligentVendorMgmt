@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add a vendor · Intelligent Vendor Onboarding and Management system</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=7">
+</head>
+<body>
+  <header class="mast">
+    <p class="eyebrow">Vendor intake</p>
+    <h1>Intelligent Vendor Onboarding and Management system</h1>
+    <p class="lede">A new vendor starts as a folder in local blob storage. Import the contract, then review what onboarding and contract intelligence find.</p>
+    <div class="mast-actions">
+      <a class="back" href="/">Back to home</a>
+      <a class="back" href="/blobs">Browse files</a>
+      <a class="back" href="/monitor">Monitoring cycle</a>
+    </div>
+  </header>
+  <main class="intake-wrap">
+    <section class="panel">
+      <h2>New vendor folders</h2>
+      <p class="summary">Container <strong id="container-name">vendor-contracts</strong> on the local Azurite emulator. Existing vendors are already on the list and are not shown here. To add someone new, create a folder such as <code>v-pine</code> with <code>contract.txt</code> (copy <code>_template/contract.txt</code>), then import it below.</p>
+      <p id="status" class="meta" role="status">Loading folders.</p>
+      <div id="folders"></div>
+    </section>
+    <section id="review" class="panel" hidden>
+      <h2>Document review</h2>
+      <div id="review-body"></div>
+    </section>
+  </main>
+  <script src="/assets/intake.js?v=8"></script>
+</body>
+</html>

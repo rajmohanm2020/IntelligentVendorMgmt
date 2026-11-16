@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contract files · Intelligent Vendor Onboarding and Management system</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=8">
+</head>
+<body>
+  <header class="mast">
+    <p class="eyebrow">Blob storage</p>
+    <h1>Intelligent Vendor Onboarding and Management system</h1>
+    <p class="lede">Files in the local Azurite container. Select a file to read it.</p>
+    <div class="mast-actions">
+      <a class="back" href="/">Back to home</a>
+      <a class="back" href="/intake">Add a vendor</a>
+    </div>
+  </header>
+  <main class="intake-wrap">
+    <section class="panel">
+      <h2 id="container-name">vendor-contracts</h2>
+      <p id="status" class="meta" role="status">Loading files.</p>
+      <div id="files"></div>
+    </section>
+    <section id="viewer" class="panel" hidden>
+      <h2 id="file-name">File</h2>
+      <pre id="file-text" class="doc-text"></pre>
+    </section>
+  </main>
+  <script src="/assets/blobs.js?v=8"></script>
+</body>
+</html>

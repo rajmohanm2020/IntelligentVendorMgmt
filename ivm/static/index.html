@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intelligent Vendor Onboarding and Management system</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=7">
+</head>
+<body>
+  <header class="mast">
+    <p class="eyebrow">Vendor operations</p>
+    <h1>Intelligent Vendor Onboarding and Management system</h1>
+    <p class="lede">A supervisor reviews onboarding, disruption risk, delivery, contracts, and alternate sources, then holds follow-ups, reminders, and escalations for release.</p>
+  </header>
+  <main class="home">
+    <section class="panel home-card">
+      <h2>Ask an agent</h2>
+      <form class="ask" action="/results" method="get">
+        <label for="q">Question</label>
+        <input id="q" name="q" type="search" required maxlength="500" placeholder="the list of vendors getting expired within the next 15 days">
+        <button type="submit">Show results</button>
+        <p class="examples">
+          <a href="/results?q=the%20list%20of%20vendors%20getting%20expired%20within%20the%20next%2015%20days">Expiring within 15 days</a>
+          <a href="/results?q=vendors%20expiring%20within%20the%20next%2030%20days">Expiring within 30 days</a>
+          <a href="/results?q=high%20disruption%20risk%20vendors">High disruption risk</a>
+        </p>
+      </form>
+    </section>
+    <section class="panel home-card">
+      <h2>Monitoring cycle</h2>
+      <p class="summary">Review every vendor for onboarding gaps, disruption risk, service levels, contracts, and alternate sources. Drafts are prepared and held for your approval.</p>
+      <a class="cta" href="/monitor">Open monitoring cycle</a>
+    </section>
+    <section class="panel home-card">
+      <h2>Add a vendor</h2>
+      <p class="summary">Create a folder in local blob storage and place a contract file in it. The app imports that folder and reviews the document before the vendor goes further. <a href="/blobs">Browse the files</a>.</p>
+      <a class="cta" href="/intake">Add a vendor</a>
+    </section>
+  </main>
+</body>
+</html>
