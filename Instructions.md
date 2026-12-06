@@ -14,7 +14,7 @@ Microsoft Foundry (`.env`) is required for **monitoring cycles** when `MODEL_PRO
 
 ## One-time setup
 
-From the project root (`IntelligentVendorMgmt_Foundry`):
+From the project root (e.g. `pathto/IntelligentVendorMgmt_Foundry`):
 
 ```powershell
 python -m venv .venv
@@ -70,13 +70,13 @@ npm install -g azurite
 **Create a data folder once** (optional; keeps Azurite files in one place):
 
 ```powershell
-mkdir C:\Azurite
+mkdir pathto/azurite-data
 ```
 
 **Start Azurite** (leave this terminal open):
 
 ```powershell
-azurite --silent --location C:\Azurite
+azurite --silent --location pathto/azurite-data
 ```
 
 Default connection string in `.env` uses:
@@ -93,7 +93,7 @@ Default connection string in `.env` uses:
 With Cosmos and Azurite up:
 
 ```powershell
-cd C:\Personal\FHL\IntelligentVendorMgmt_Foundry
+cd pathto/IntelligentVendorMgmt_Foundry
 .\.venv\Scripts\python -m ivm
 ```
 
@@ -184,7 +184,7 @@ Use this after you have: **ACR** with image pushed, a **Container Apps environme
 ### 1. Image in ACR
 
 ```powershell
-cd C:\Personal\FHL\IntelligentVendorMgmt_Foundry
+cd pathto/IntelligentVendorMgmt_Foundry
 docker build -t ivm:latest .
 az acr login --name <acrName>
 docker tag ivm:latest <acrName>.azurecr.io/ivm:latest
