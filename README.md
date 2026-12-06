@@ -1,10 +1,42 @@
 # Intelligent Vendor Management
 
-Agentic vendor operations for onboarding, disruption risk, delivery and quality, contracts, alternate sourcing, and the emails those findings require. A supervisor runs the specialists. Nothing is emailed until a person approves a draft, and no mailbox is connected.
+## What this solution does
 
-The default reasoning path is deterministic. It does not load a pretrained model. An OpenAI-compatible HTTP provider is wired and stays idle until you configure it.
+**Intelligent Vendor Management (IVM)** helps procurement and vendor teams **review their supplier portfolio in one place**. It stores vendor, contract, delivery, quality, and payment data in a **ledger**, runs **AI-assisted monitoring** over that data, and shows **findings** (risks, gaps, expiries) plus **draft emails** for people to approve.
+
+**Important:** The app **does not send email**. Approving a draft only records approval in the database. No mailbox is connected.
+
+**Azure building blocks:** Cosmos DB (ledger), Blob Storage (contract files), **Microsoft Foundry** (optional—polishes summaries and email wording).
+
+Full diagrams, workflows, and API detail: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
+## Agents at a glance
+
+One **supervisor** coordinates **five specialists** during a monitoring cycle; a **communication** agent prepares drafts afterward. You can also **ask questions** on the home page—the app routes to the right specialist without always running a full cycle.
+
+| Agent | What it looks for |
+| --- | --- |
+| **Supervisor** | Runs the full review, writes the cycle summary, triggers draft emails |
+| **Intelligent onboarding** | Missing, pending, rejected, or expired documents and certifications |
+| **Vendor risk prediction** | Disruption score from delivery, quality, compliance, contract, payment, and single-source risk |
+| **Performance monitoring** | On-time delivery, defect rate, SLA breaches, open quality issues |
+| **Contract intelligence** | Contracts ending soon; terms outside policy |
+| **Procurement optimization** | Better alternates in the same category (delivery, quality, price) |
+| **Autonomous communication** | Follow-up, reminder, escalation, or sourcing **drafts** (held for human release) |
+
+## How you use it (three paths)
+
+1. **Ask an agent** (`/`) — Natural-language questions, e.g. high-risk vendors or items expiring in 90 days.
+2. **Monitoring cycle** (`/monitor`) — Full supervisor run over all vendors; review findings and approve drafts.
+3. **Vendor intake** (`/intake`) — Review or import vendors from contract files in blob storage.
+
+Configure **Microsoft Foundry** in `.env` (`MODEL_PROVIDER=foundry`) so cycles and summaries use your deployed **chat** model. Specialists always compute findings with **rules first**; Foundry rewrites text without changing the underlying facts.
+
+The default reasoning path is deterministic until Foundry is configured. OpenAI and local HTTP models are optional alternatives. Google Gemini is not supported.
 
 ## Run
+
+**Local setup (Cosmos emulator + Azurite + app):** see **[Instructions.md](Instructions.md)**.
 
 ```powershell
 python -m venv .venv
@@ -14,39 +46,36 @@ python -m venv .venv
 
 Open http://127.0.0.1:8000. The home page has **Ask an agent** and a link to the monitoring cycle at http://127.0.0.1:8000/monitor, where **Run monitoring cycle** reviews the ledger.
 
-The ledger is stored in the local Azure Cosmos DB emulator (database `ivm`). Each table is its own container: `vendors`, `documents`, `certifications`, `contracts`, `purchase_orders`, `deliveries`, `quality_issues`, `slas`, `payments`, `cycles`, `findings`, `actions`, and `assessments`. Start the emulator before launching the app. The local emulator on this machine listens at `http://localhost:8081/` and uses Microsoft's published emulator key. The first launch writes a demo ledger (eight vendors: a clean carrier, an onboarding gap, a high-risk electronics supplier with a qualified alternate, a late carrier with an overdue invoice, a contract that ends soon, and an expired certification). **Reset demo data** rebuilds that ledger from the current review date and deletes stored cycles.
+The ledger lives in **Cosmos DB** (database `ivm`, one container per entity type). Contract files live in **Azure Blob Storage**. Configure `COSMOS_*` and `BLOB_*` in `.env` only — connection strings and keys are not in source code (see `.env.example`).
 
-Copy `.env.example` to `.env` to change the Cosmos endpoint, the Azurite blob connection, review date (`AS_OF`), procurement lead, or schedule. `MONITOR_INTERVAL_SECONDS` above 0 runs cycles in the background. `0` runs a cycle only when you ask.
+On first launch with an empty ledger, the app seeds eight demo vendors. **Reset demo data** rebuilds that ledger from the current review date and deletes stored cycles.
+
+Copy `.env.example` to `.env` for Cosmos, blob, Foundry, review date (`AS_OF`), procurement lead, and schedule. `MONITOR_INTERVAL_SECONDS` above 0 runs cycles in the background; `0` runs a cycle only when you ask.
 
 Contract files live in the Azurite container `vendor-contracts`. Each vendor is a folder with `contract.txt`. The app writes a sample for the eight demo vendors on startup. To add someone new, create a folder such as `v-pine`, copy `_template/contract.txt` into it, and use **Add a vendor**. Start Azurite before the app (`azurite --silent`).
-
-## Agents
-
-| Agent | What it does |
-| --- | --- |
-| Supervisor | Orders specialist findings, writes the cycle summary, and asks communications to prepare drafts |
-| Intelligent onboarding | Flags missing, pending, rejected, or expired documents and certifications |
-| Vendor risk prediction | Scores disruption from delivery, quality, compliance, contract, payment, and single-source exposure |
-| Performance monitoring | Compares on-time delivery, defect rate, and response time with the SLA, and surfaces open quality issues |
-| Contract intelligence | Flags contracts that end soon and terms outside policy (payment, notice, liability, auto-renewal, exclusivity) |
-| Procurement optimization | Ranks same-category alternates by on-time delivery, quality, and unit price |
-| Autonomous communication | Prepares a follow-up, reminder, escalation, or sourcing note and holds it for release |
 
 ## Connect a model
 
 Agents always call `ModelProvider.complete` with the draft and a prompt that forbids invented facts. `MODEL_PROVIDER=template` returns that draft and sets `uses_pretrained_model` to false.
 
-### Google Gemini (Free tier)
+### Microsoft Foundry
 
-Google AI Studio provides a free API key with generous limits (e.g. 15 requests per minute, 1,500 per day for `gemini-flash-lite-latest`).
+The supervisor and specialist agents call your Foundry deployment through the project **OpenAI v1** chat completions route. The in-app agent graph (onboarding, risk, performance, contract, procurement, communication) stays in this repository; Foundry supplies the model inference.
 
-1. Get a free API key at https://aistudio.google.com/
-2. In `.env`:
-   ```env
-   MODEL_PROVIDER=gemini
-   GEMINI_API_KEY=your_gemini_key_here
-   ```
-   (Optional: set `MODEL_NAME=gemini-3.5-flash-lite` or `gemini-flash-lite-latest`, defaults to `gemini-flash-lite-latest`.)
+1. In the [Foundry portal](https://ai.azure.com/), create or open a project and deploy a chat model (**Build** → **Models**).
+2. Copy the **project endpoint** from project settings (format: `https://<resource>.services.ai.azure.com/api/projects/<project-name>`).
+3. In `.env`:
+
+```env
+MODEL_PROVIDER=foundry
+FOUNDRY_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project-name>
+FOUNDRY_API_KEY=your_foundry_key_here
+MODEL_NAME=your-deployment-name
+```
+
+`MODEL_NAME` must match the deployment name in Foundry, not the base model SKU. You can point `MODEL_BASE_URL` at a resource-level Foundry OpenAI v1 URL instead of `FOUNDRY_PROJECT_ENDPOINT` if your tenancy uses that shape.
+
+If the endpoint errors, the cycle keeps the original draft and records the failure. If the endpoint, key, or deployment name is missing, the cycle is refused and nothing is stored.
 
 ### OpenAI
 

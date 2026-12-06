@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ivm.ask import answer_question
 from ivm.blobs import BlobStore
-from ivm.config import Settings
+from ivm.config import Settings, is_cosmos_emulator
 from ivm.domain import AGENT_LABELS, INTENT_LABELS, Cycle, MasterData
 from ivm.intake import IntakeError, parse_contract, review_vendor, vendor_id_from_folder
 from ivm.llm import ModelNotConfigured, ModelProvider, load_model
@@ -27,6 +27,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.cosmos_endpoint,
         settings.cosmos_key,
         settings.cosmos_database,
+        serverless=settings.cosmos_serverless,
+        database_throughput=settings.cosmos_database_throughput,
     )
     if repo.vendor_count() == 0:
         repo.replace_master(build_demo(settings.review_date()))
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "status": "ok",
             "store": "cosmos",
+            "cosmos_target": "emulator" if is_cosmos_emulator(settings.cosmos_endpoint) else "azure",
             "cosmos_database": settings.cosmos_database,
             "blob_container": settings.blob_container,
             "vendors": repo.vendor_count(),

@@ -9,6 +9,7 @@ from typing import Any
 from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
+from ivm.config import is_cosmos_emulator
 from ivm.domain import (
     Action,
     Certification,
@@ -61,32 +62,70 @@ CYCLE_CONTAINERS = ("cycles", "findings", "actions", "assessments")
 class Repository:
     """One Cosmos container for each vendor and cycle table."""
 
-    def __init__(self, endpoint: str, key: str, database: str) -> None:
-        self.endpoint = endpoint
+    def __init__(
+        self,
+        endpoint: str,
+        key: str,
+        database: str,
+        *,
+        serverless: bool = False,
+        database_throughput: int | None = None,
+    ) -> None:
+        self.endpoint = endpoint.rstrip("/") + "/"
         self.database_name = database
         self._lock = threading.Lock()
-        local = "localhost" in endpoint or "127.0.0.1" in endpoint
+        emulator = is_cosmos_emulator(endpoint)
         try:
             self.client = CosmosClient(
-                endpoint,
+                self.endpoint,
                 credential=key,
-                connection_verify=not local,
+                connection_verify=not emulator,
             )
-            self.database = self.client.create_database_if_not_exists(id=database)
+            self.database = self._open_database(database, serverless, database_throughput, emulator)
             self.containers = {
-                name: self.database.create_container_if_not_exists(
-                    id=name,
-                    partition_key=PartitionKey(path=f"/{field}"),
-                    offer_throughput=400,
-                )
+                name: self._open_container(name, field, serverless, database_throughput, emulator)
                 for name, field in CONTAINERS.items()
             }
             self._flatten_legacy_documents()
         except Exception as exc:
-            raise RuntimeError(
-                f"Could not open Cosmos DB at {endpoint}. "
-                "Start the Azure Cosmos DB Emulator, then run the program again."
-            ) from exc
+            hint = (
+                "Start the Cosmos DB emulator and check COSMOS_ENDPOINT and COSMOS_KEY in .env."
+                if emulator
+                else (
+                    "Check COSMOS_ENDPOINT and COSMOS_KEY in .env, firewall rules, and throughput "
+                    "(COSMOS_SERVERLESS or COSMOS_DATABASE_THROUGHPUT)."
+                )
+            )
+            raise RuntimeError(f"Could not open Cosmos DB at {self.endpoint} {hint}") from exc
+
+    def _open_database(
+        self,
+        database: str,
+        serverless: bool,
+        database_throughput: int | None,
+        emulator: bool,
+    ):
+        if serverless or emulator:
+            return self.client.create_database_if_not_exists(id=database)
+        throughput = database_throughput if database_throughput is not None else 400
+        return self.client.create_database_if_not_exists(id=database, offer_throughput=throughput)
+
+    def _open_container(
+        self,
+        name: str,
+        partition_field: str,
+        serverless: bool,
+        database_throughput: int | None,
+        emulator: bool,
+    ):
+        kwargs: dict[str, Any] = {
+            "id": name,
+            "partition_key": PartitionKey(path=f"/{partition_field}"),
+        }
+        # Emulator: per-container throughput. Azure provisioned with shared DB throughput: omit here.
+        if emulator and not serverless:
+            kwargs["offer_throughput"] = 400
+        return self.database.create_container_if_not_exists(**kwargs)
 
     def vendor_count(self) -> int:
         with self._lock:

@@ -105,7 +105,7 @@ function paintChip() {
     chip.textContent = "Model not configured";
   } else if (model.uses_pretrained_model) {
     chip.classList.add("warn");
-    const name = model.provider === "gemini" ? "Gemini connected"
+    const name = model.provider === "foundry" ? "Foundry connected"
       : model.provider === "openai" ? "OpenAI connected"
       : "Pretrained model connected";
     chip.textContent = name;

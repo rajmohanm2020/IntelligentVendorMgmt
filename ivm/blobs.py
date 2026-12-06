@@ -1,4 +1,4 @@
-"""Local Azurite blob store for vendor contract files."""
+"""Azure Blob Storage (cloud or Azurite) for vendor contract files."""
 
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ class BlobStore:
                 self.container = self.service.get_container_client(container)
         except Exception as exc:
             raise RuntimeError(
-                "Could not open Azurite blob storage at http://127.0.0.1:10000. "
-                "Start Azurite, then run the program again."
+                "Could not open blob storage for the configured BLOB_CONNECTION. "
+                "For local dev start Azurite and set BLOB_CONNECTION in .env; "
+                "for Azure verify the connection string and container name."
             ) from exc
 
     def ensure_samples(self, data: MasterData) -> None:

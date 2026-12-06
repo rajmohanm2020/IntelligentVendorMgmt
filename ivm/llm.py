@@ -1,8 +1,8 @@
 """Model seam.
 
 Agents always call ModelProvider.complete. The default provider fills the draft
-the agent already prepared and loads no pretrained weights. Set MODEL_PROVIDER=http
-when an OpenAI-compatible endpoint should rewrite those drafts.
+the agent already prepared and loads no pretrained weights. Set MODEL_PROVIDER=foundry
+for Microsoft Foundry, or MODEL_PROVIDER=http for another OpenAI-compatible endpoint.
 """
 
 from __future__ import annotations
@@ -183,57 +183,74 @@ class HttpChatModel(ModelProvider):
         return ModelResponse(text=str(text).strip(), provider=self.name, uses_pretrained_model=True)
 
 
-class GeminiModel(HttpChatModel):
-    """Google Gemini model via Google AI Studio's OpenAI-compatible endpoint.
+class FoundryModel(HttpChatModel):
+    """Microsoft Foundry deployment via the project OpenAI v1 chat completions route.
 
-    Free tier available with a Google AI Studio API key (https://aistudio.google.com/).
-    Defaults to gemini-flash-lite-latest (fast and always current).
+    Set FOUNDRY_PROJECT_ENDPOINT to the project URL from the Foundry portal, for example
+    https://<resource>.services.ai.azure.com/api/projects/<project-name>
+    MODEL_NAME must match the deployment name in the project.
     """
 
-    name = "gemini"
-    DEFAULT_MODEL = "gemini-flash-lite-latest"
-    DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    name = "foundry"
 
     def __init__(
         self,
+        project_endpoint: str,
         api_key: str,
         model_name: str = "",
         base_url: str = "",
         temperature: float = 0.2,
         timeout_seconds: float = 60,
     ) -> None:
+        resolved_base = (base_url or project_endpoint).strip()
         super().__init__(
-            base_url=(base_url or self.DEFAULT_BASE_URL).strip(),
+            base_url=FoundryModel.normalize_base_url(resolved_base),
             api_key=api_key.strip(),
-            model_name=(model_name or self.DEFAULT_MODEL).strip(),
+            model_name=model_name.strip(),
             temperature=temperature,
             timeout_seconds=timeout_seconds,
         )
+        self._project_endpoint = project_endpoint.strip()
 
-    def headers(self) -> dict[str, str]:
-        headers = super().headers()
-        if self.api_key:
-            headers["x-goog-api-key"] = self.api_key
-        return headers
+    @staticmethod
+    def normalize_base_url(endpoint: str) -> str:
+        base = endpoint.strip().rstrip("/")
+        if not base:
+            return ""
+        if base.endswith("/chat/completions"):
+            base = base[: -len("/chat/completions")].rstrip("/")
+        if base.endswith("/openai/v1"):
+            return base
+        if base.endswith("/openai"):
+            return base + "/v1"
+        return base + "/openai/v1"
 
     def status(self) -> ModelStatus:
-        if self.api_key:
+        if self.base_url and self.api_key and self.model_name:
             return ModelStatus(
                 provider=self.name,
                 uses_pretrained_model=True,
                 configured=True,
                 detail=(
-                    f"Google Gemini configured ({self.model_name} via Google AI Studio). "
-                    "Agents and natural language questions route through Gemini."
+                    f"Microsoft Foundry configured (deployment '{self.model_name}' at {self.base_url}). "
+                    "Agents and natural language questions route through Foundry."
                 ),
             )
+        missing: list[str] = []
+        if not self.api_key:
+            missing.append("FOUNDRY_API_KEY or MODEL_API_KEY")
+        if not self.base_url:
+            missing.append("FOUNDRY_PROJECT_ENDPOINT or MODEL_BASE_URL")
+        if not self.model_name:
+            missing.append("MODEL_NAME (Foundry deployment name)")
         return ModelStatus(
             provider=self.name,
             uses_pretrained_model=True,
             configured=False,
             detail=(
-                "MODEL_PROVIDER=gemini but GEMINI_API_KEY (or MODEL_API_KEY) is empty. "
-                "Get a free API key at https://aistudio.google.com/ and set GEMINI_API_KEY in .env."
+                "MODEL_PROVIDER=foundry but required settings are missing: "
+                + ", ".join(missing)
+                + ". Set them in .env from your Foundry project (Build → Models → Deployments)."
             ),
         )
 
@@ -302,15 +319,21 @@ def load_model(settings: Settings) -> ModelProvider:
     if provider == "template":
         return TemplateModel()
     if provider == "gemini":
-        return GeminiModel(
+        raise UnknownModelProvider(
+            "Google Gemini is no longer supported. Set MODEL_PROVIDER=foundry and configure "
+            "FOUNDRY_PROJECT_ENDPOINT, FOUNDRY_API_KEY, and MODEL_NAME."
+        )
+    if provider == "openai":
+        return OpenAIModel(
             api_key=settings.model_api_key,
             model_name=settings.model_name,
             base_url=settings.model_base_url,
             temperature=settings.model_temperature,
             timeout_seconds=settings.model_timeout_seconds,
         )
-    if provider == "openai":
-        return OpenAIModel(
+    if provider == "foundry":
+        return FoundryModel(
+            project_endpoint=settings.foundry_project_endpoint,
             api_key=settings.model_api_key,
             model_name=settings.model_name,
             base_url=settings.model_base_url,
@@ -327,5 +350,5 @@ def load_model(settings: Settings) -> ModelProvider:
         )
     raise UnknownModelProvider(
         f"Unknown MODEL_PROVIDER '{settings.model_provider}'. "
-        "Use 'template', 'gemini', 'openai', or 'http'."
+        "Use 'template', 'foundry', 'openai', or 'http'."
     )

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from datetime import date
 from uuid import uuid4
@@ -10,9 +11,9 @@ from fastapi.testclient import TestClient
 from ivm.agents.procurement import ProcurementAgent
 from ivm.api import create_app
 from ivm.ask import answer_question
-from ivm.config import LOCAL_BLOB_CONNECTION, LOCAL_COSMOS_ENDPOINT, LOCAL_COSMOS_KEY, Settings
+from ivm.config import Settings
 from ivm.llm import (
-    GeminiModel,
+    FoundryModel,
     HttpChatModel,
     ModelNotConfigured,
     ModelProvider,
@@ -21,6 +22,7 @@ from ivm.llm import (
     ModelStatus,
     OpenAIModel,
     TemplateModel,
+    UnknownModelProvider,
     load_model,
 )
 from ivm.metrics import assess
@@ -33,15 +35,19 @@ LEAD = "procurement.lead@enterprise.example"
 
 def make_settings(**overrides) -> Settings:
     values = dict(
-        cosmos_endpoint=LOCAL_COSMOS_ENDPOINT,
-        cosmos_key=LOCAL_COSMOS_KEY,
+        cosmos_endpoint=os.environ.get("COSMOS_ENDPOINT", "").strip(),
+        cosmos_key=os.environ.get("COSMOS_KEY", "").strip(),
         cosmos_database=f"ivm-{uuid4().hex[:12]}",
-        blob_connection_string=LOCAL_BLOB_CONNECTION,
+        cosmos_serverless=os.environ.get("COSMOS_SERVERLESS", "").strip().lower()
+        in {"1", "true", "yes", "on"},
+        cosmos_database_throughput=None,
+        blob_connection_string=os.environ.get("BLOB_CONNECTION", "").strip(),
         blob_container=f"contracts-{uuid4().hex[:12]}",
         as_of=AS_OF,
         host="127.0.0.1",
         port=8000,
         model_provider="template",
+        foundry_project_endpoint="",
         model_base_url="",
         model_api_key="",
         model_name="",
@@ -52,17 +58,6 @@ def make_settings(**overrides) -> Settings:
     )
     values.update(overrides)
     return Settings(**values)
-
-
-@pytest.fixture
-def client():
-    app = create_app(make_settings())
-    try:
-        with TestClient(app) as test_client:
-            yield test_client
-    finally:
-        app.state.repo.delete_database()
-        app.state.blobs.delete_container()
 
 
 def test_template_model_returns_the_draft_without_a_pretrained_model():
@@ -97,19 +92,27 @@ def test_http_payload_is_openai_compatible():
     assert model.status().uses_pretrained_model is True
 
 
-def test_gemini_model_configuration_and_defaults():
-    unconfigured = GeminiModel("")
+def test_foundry_model_configuration_and_endpoint():
+    project = "https://my-resource.services.ai.azure.com/api/projects/ivm-demo"
+    unconfigured = FoundryModel(project, "", "")
     assert unconfigured.status().configured is False
-    assert unconfigured.name == "gemini"
-    assert unconfigured.model_name == "gemini-flash-lite-latest"
-    assert "https://generativelanguage.googleapis.com" in unconfigured.endpoint()
-    with pytest.raises(ModelNotConfigured):
-        unconfigured.complete(ModelRequest("test", "sys", "prompt", {}))
+    assert unconfigured.name == "foundry"
 
-    configured = GeminiModel("test-gemini-key")
+    configured = FoundryModel(project, "foundry-key", "gpt-4o-mini")
     assert configured.status().configured is True
-    assert configured.headers()["Authorization"] == "Bearer test-gemini-key"
-    assert configured.headers()["x-goog-api-key"] == "test-gemini-key"
+    assert configured.headers()["Authorization"] == "Bearer foundry-key"
+    assert (
+        configured.endpoint()
+        == "https://my-resource.services.ai.azure.com/api/projects/ivm-demo/openai/v1/chat/completions"
+    )
+
+    override = FoundryModel(
+        project,
+        "foundry-key",
+        "gpt-4o",
+        base_url="https://my-resource.services.ai.azure.com/openai/v1",
+    )
+    assert override.endpoint() == "https://my-resource.services.ai.azure.com/openai/v1/chat/completions"
 
 
 def test_openai_model_configuration_and_defaults():
@@ -125,11 +128,16 @@ def test_openai_model_configuration_and_defaults():
 
 
 def test_load_model_supports_all_providers():
-    settings_gemini = make_settings(model_provider="gemini", model_api_key="key")
-    assert isinstance(load_model(settings_gemini), GeminiModel)
-
     settings_openai = make_settings(model_provider="openai", model_api_key="key")
     assert isinstance(load_model(settings_openai), OpenAIModel)
+
+    settings_foundry = make_settings(
+        model_provider="foundry",
+        foundry_project_endpoint="https://r.services.ai.azure.com/api/projects/p",
+        model_api_key="key",
+        model_name="gpt-4o-mini",
+    )
+    assert isinstance(load_model(settings_foundry), FoundryModel)
 
     settings_http = make_settings(
         model_provider="http",
@@ -140,6 +148,11 @@ def test_load_model_supports_all_providers():
 
     settings_template = make_settings(model_provider="template")
     assert isinstance(load_model(settings_template), TemplateModel)
+
+
+def test_gemini_provider_is_rejected():
+    with pytest.raises(UnknownModelProvider, match="no longer supported"):
+        load_model(make_settings(model_provider="gemini"))
 
 
 def test_risk_bands_separate_disruption_from_clean_vendors():
@@ -371,6 +384,8 @@ def test_configured_model_can_choose_the_agent(tmp_path):
 
 
 def test_unconfigured_http_provider_does_not_store_a_cycle():
+    if not os.environ.get("COSMOS_KEY", "").strip():
+        pytest.skip("Set COSMOS_* and BLOB_CONNECTION in .env for integration tests.")
     app = create_app(
         make_settings(
             model_provider="http",
