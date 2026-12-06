@@ -10,11 +10,12 @@ from fastapi.testclient import TestClient
 
 from ivm.agents.procurement import ProcurementAgent
 from ivm.api import create_app
-from ivm.ask import answer_question
+from ivm.ask import AskRoutingError, answer_question
 from ivm.config import Settings
 from ivm.llm import (
     FoundryModel,
     HttpChatModel,
+    ModelCallError,
     ModelNotConfigured,
     ModelProvider,
     ModelRequest,
@@ -355,6 +356,31 @@ def test_results_page_is_separate_from_the_ledger(client):
     assert "Results" in page.text
     assert "/assets/results.js" in page.text
     assert "Back to home" in page.text
+
+
+def test_ask_uses_rules_only_for_template_provider():
+    result = answer_question(
+        build_demo(AS_OF),
+        "high disruption risk vendors",
+        TemplateModel(),
+    )
+    assert result["used_pretrained_model"] is False
+    assert result["agents"][0]["id"] == "risk"
+
+
+def test_ask_requires_model_routing_when_provider_uses_a_model():
+    class Broken(ModelProvider):
+        name = "foundry"
+        uses_pretrained_model = True
+
+        def status(self):
+            return ModelStatus("foundry", True, True, "ready")
+
+        def complete(self, request):
+            raise ModelCallError("simulated outage")
+
+    with pytest.raises(AskRoutingError):
+        answer_question(build_demo(AS_OF), "which vendors are high risk?", Broken())
 
 
 def test_configured_model_can_choose_the_agent(tmp_path):

@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from ivm.ask import answer_question
+from ivm.ask import AskRoutingError, answer_question
 from ivm.blobs import BlobStore
 from ivm.config import Settings, is_cosmos_emulator
 from ivm.domain import AGENT_LABELS, INTENT_LABELS, Cycle, MasterData
@@ -101,7 +101,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(question) > 500:
             raise HTTPException(status_code=400, detail="Ask in 500 characters or fewer.")
         data = repo.load_master(settings.review_date())
-        return answer_question(data, question, model)
+        try:
+            return answer_question(data, question, model)
+        except ModelNotConfigured as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AskRoutingError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.get("/api/blobs")
     def list_blobs() -> dict:

@@ -1,7 +1,7 @@
 """Route a plain-language question to the agent that can answer it.
 
-Rules choose the agent and the window. A configured HTTP model may return the
-same structured plan later; the ledger lookup stays here either way.
+When MODEL_PROVIDER is foundry (or any pretrained provider), agent selection uses
+the Foundry chat API only. Keyword rules apply only for MODEL_PROVIDER=template.
 """
 
 from __future__ import annotations
@@ -16,17 +16,31 @@ from ivm.agents.performance import PerformanceAgent
 from ivm.agents.procurement import ProcurementAgent
 from ivm.agents.risk import RiskAgent
 from ivm.domain import AGENT_LABELS, MasterData, Vendor
-from ivm.llm import ModelCallError, ModelProvider, ModelRequest, prompt_transcript
+from ivm.llm import ModelCallError, ModelNotConfigured, ModelProvider, ModelRequest, prompt_transcript
+
+
+class AskRoutingError(Exception):
+    """Foundry (or configured model) could not select an agent for the question."""
 from ivm.metrics import DOC_LABELS, assess, format_score, primary_contract
 
 CLASSIFY_SYSTEM = (
-    "You route a vendor-management question to one intent. "
-    "Return JSON only, with keys intent, days, item, include_past, band, and vendor_name. "
-    "intent is expiring, risk, performance, onboarding, contract_terms, procurement, or vendors. "
-    "vendors is for questions asking to list, show, or name all or current vendors. "
-    "days is an integer or null. item is any, contract, certification, or document. "
-    "include_past is true only when the question asks for dates already past. "
-    "band is high, medium, low, or null. vendor_name is null unless one vendor is named. "
+    "You select which specialist agent should answer a vendor-management question. "
+    "Return a single JSON object only (no markdown), with keys: "
+    "intent, days, item, include_past, band, vendor_name. "
+    "intent must be one of: expiring, risk, performance, onboarding, contract_terms, procurement, vendors. "
+    "Agent mapping (for your intent choice): "
+    "expiring → contract/onboarding by item; "
+    "risk → vendor risk prediction; "
+    "performance → performance monitoring; "
+    "onboarding → intelligent onboarding; "
+    "contract_terms → contract intelligence; "
+    "procurement → procurement optimization; "
+    "vendors → list all vendors. "
+    "days: integer window or null. "
+    "item: any, contract, certification, or document (for expiring). "
+    "include_past: true only if the question asks about dates already past. "
+    "band: high, medium, low, or null (for risk). "
+    "vendor_name: exact vendor name from the question, or null. "
     "Do not invent vendors, dates, or counts."
 )
 
@@ -74,38 +88,33 @@ def answer_question(data: MasterData, question: str, model: ModelProvider) -> di
 
 
 def _plan(data: MasterData, question: str, model: ModelProvider) -> Plan:
+    if not model.uses_pretrained_model:
+        return _rules(data, question)
     status = model.status()
-    if model.uses_pretrained_model and status.configured:
-        try:
-            response = model.complete(
-                ModelRequest(
-                    task="route_question",
-                    system=CLASSIFY_SYSTEM,
-                    prompt=question,
-                    context={"draft": question},
-                )
+    if not status.configured:
+        raise ModelNotConfigured(
+            f"{status.detail} Ask an agent requires a configured model to select the specialist."
+        )
+    try:
+        response = model.complete(
+            ModelRequest(
+                task="route_question",
+                system=CLASSIFY_SYSTEM,
+                prompt=question,
+                context={"draft": question},
             )
-        except ModelCallError as exc:
-            plan = _rules(data, question)
-            return _noted(plan, f"The model could not be reached ({exc}). The question was matched by rules.")
-        parsed = _plan_from_model(response.text, data, question)
-        if parsed is not None:
-            return parsed
-        return _noted(_rules(data, question), "The model reply could not be routed. The question was matched by rules.")
-    return _rules(data, question)
-
-
-def _noted(plan: Plan, note: str) -> Plan:
-    return Plan(
-        intent=plan.intent,
-        agents=plan.agents,
-        days=plan.days,
-        mode=plan.mode,
-        kinds=plan.kinds,
-        band=plan.band,
-        vendor_id=plan.vendor_id,
-        unfavorable_only=plan.unfavorable_only,
-        model_note=note,
+        )
+    except ModelCallError as exc:
+        raise AskRoutingError(
+            f"The model could not be reached to select an agent ({exc})."
+        ) from exc
+    parsed = _plan_from_model(response.text, data, question)
+    if parsed is not None:
+        return parsed
+    snippet = response.text.strip().replace("\n", " ")[:240]
+    raise AskRoutingError(
+        "The model reply was not valid routing JSON. "
+        f"Expected intent and related fields. Model returned: {snippet!r}"
     )
 
 

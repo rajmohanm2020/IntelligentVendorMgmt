@@ -136,7 +136,7 @@ class HttpChatModel(ModelProvider):
         )
 
     def payload(self, request: ModelRequest) -> dict[str, Any]:
-        return {
+        body: dict[str, Any] = {
             "model": self.model_name,
             "temperature": self.temperature,
             "messages": [
@@ -144,6 +144,10 @@ class HttpChatModel(ModelProvider):
                 {"role": "user", "content": request.prompt},
             ],
         }
+        if request.task == "route_question":
+            body["response_format"] = {"type": "json_object"}
+            body["temperature"] = min(self.temperature, 0.1)
+        return body
 
     def endpoint(self) -> str:
         base = self.base_url.rstrip("/")

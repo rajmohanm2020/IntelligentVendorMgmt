@@ -26,7 +26,7 @@ One **supervisor** coordinates **five specialists** during a monitoring cycle; a
 
 ## How you use it (three paths)
 
-1. **Ask an agent** (`/`) — Natural-language questions, e.g. high-risk vendors or items expiring in 90 days.
+1. **Ask an agent** (`/`) — Natural-language questions; with `MODEL_PROVIDER=foundry`, **Foundry selects the specialist** (no keyword fallback).
 2. **Monitoring cycle** (`/monitor`) — Full supervisor run over all vendors; review findings and approve drafts.
 3. **Vendor intake** (`/intake`) — Review or import vendors from contract files in blob storage.
 
